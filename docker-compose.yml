@@ -1,0 +1,119 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:14-alpine
+    environment:
+      POSTGRES_DB: bharat_trust
+      POSTGRES_USER: trust_user
+      POSTGRES_PASSWORD: trust_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - trust_network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - trust_network
+
+  # Trust Score API Service
+  trust-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.trust-api
+    environment:
+      - DATABASE_URL=postgresql://trust_user:trust_password@postgres:5432/bharat_trust
+      - REDIS_URL=redis://redis:6379/0
+      - MODEL_PATH=/app/models
+    volumes:
+      - ./backend/models:/app/models
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - trust_network
+
+  # Fraud Detection Service
+  fraud-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.fraud-api
+    environment:
+      - DATABASE_URL=postgresql://trust_user:trust_password@postgres:5432/bharat_trust
+      - REDIS_URL=redis://redis:6379/1
+    ports:
+      - "8001:8001"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - trust_network
+
+  # Dashboard API Service
+  dashboard-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dashboard-api
+    environment:
+      - DATABASE_URL=postgresql://trust_user:trust_password@postgres:5432/bharat_trust
+      - REDIS_URL=redis://redis:6379/2
+    ports:
+      - "8002:8002"
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - trust_network
+
+  # Frontend Application
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    environment:
+      - REACT_APP_API_BASE_URL=http://localhost:8000
+      - REACT_APP_FRAUD_API_URL=http://localhost:8001
+      - REACT_APP_DASHBOARD_API_URL=http://localhost:8002
+    ports:
+      - "3000:3000"
+    depends_on:
+      - trust-api
+      - fraud-api
+      - dashboard-api
+    networks:
+      - trust_network
+
+  # Streamlit Seller Dashboard
+  streamlit-dashboard:
+    build:
+      context: ./streamlit_dashboard
+      dockerfile: Dockerfile
+    environment:
+      - DATABASE_URL=postgresql://trust_user:trust_password@postgres:5432/bharat_trust
+      - API_BASE_URL=http://dashboard-api:8002
+    ports:
+      - "8501:8501"
+    depends_on:
+      - dashboard-api
+    networks:
+      - trust_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  trust_network:
+    driver: bridge

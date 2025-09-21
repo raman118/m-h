@@ -1,0 +1,26 @@
+# Streamlit Dashboard Service Configuration
+
+version: '3.8'
+
+services:
+  streamlit-dashboard:
+    build:
+      context: ./streamlit_dashboard
+      dockerfile: Dockerfile
+    ports:
+      - "8501:8501"
+    environment:
+      - TRUST_API_URL=http://trust-api:8000
+      - DASHBOARD_API_URL=http://dashboard-api:8001
+    depends_on:
+      - trust-api
+      - dashboard-api
+    volumes:
+      - ./streamlit_dashboard:/app
+    command: streamlit run app.py --server.address 0.0.0.0 --server.port 8501
+    networks:
+      - trust-network
+
+networks:
+  trust-network:
+    external: true
